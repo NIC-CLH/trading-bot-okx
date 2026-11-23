@@ -7119,7 +7119,7 @@
     }
   },
   "peaks": {
-    "XRP": 67.05
+    "XRP": 67.92
   },
   "equity_history": [
     {
@@ -9636,7 +9636,7 @@
   },
   "alert_cooldowns": {
     "xrp_buy": 1791282893.9939225,
-    "xrp_spike": 1793320320.4058235
+    "xrp_spike": 1795444330.6791272
   },
   "ev_history": [
     -2.94,
