@@ -814,7 +814,9 @@ def emergency_stop_check() -> list[str]:
             if sell_reason is None and peak_pnl < TRAIL_ACTIVATE:
                 # Priorité : stop stocké au moment de l'achat (évite le drift ATR).
                 # Fallback live si l'entrée est manquante (positions antérieures).
-                stop_price = rm.get_entry_stop(ticker) or pm.get_atr_stop(ticker, entree)
+                # Passer le prix d entree reel : sans lui, get_entry_stop rendait
+                # le stop d une AUTRE entree du meme ticker (cf. cascade d octobre).
+                stop_price = rm.get_entry_stop(ticker, entree) or pm.get_atr_stop(ticker, entree)
                 stop_pct   = (stop_price - entree) / entree * 100
 
                 # On regarde aussi le PLUS BAS depuis la derniere verification,

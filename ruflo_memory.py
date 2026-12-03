@@ -701,24 +701,71 @@ def health_check_dimensions(payloads: list[dict]) -> list[str]:
     return dead
 
 
-def get_entry_stop(ticker: str) -> float | None:
+# Tolerance de rapprochement entre le prix d'entree reel (fills OKX) et celui
+# enregistre en memoire : arrondis, frais, remplissages partiels.
+APPARIEMENT_PRIX_TOL = 0.015   # 1.5%
+
+
+def get_entry_stop(ticker: str, prix_entree: float | None = None) -> float | None:
     """
-    Retourne le prix du stop ATR stocké au moment de l'entrée pour ce ticker.
+    Stop ATR fige au moment de l'achat, pour eviter le drift dans
+    emergency_stop_check.
 
-    Utilité : évite le drift de stop dans emergency_stop_check.
-    Sans cette fonction, le stop est recalculé à partir de l'ATR live → peut
-    passer de -7% à -10% si la volatilité augmente après l'entrée.
+    IMPORTANT (corrige le 03/12/2026) : il faut passer `prix_entree`, le prix
+    reel de la position ouverte. Sans lui, la fonction rendait le DERNIER stop
+    enregistre pour le ticker, sans verifier a quelle entree il appartenait.
 
-    Retourne None si aucune entrée trouvée (fallback vers get_atr_stop live).
+    Sur un rachat a un autre prix, ce stop etranger etait applique tel quel.
+    Constate sur ANIME : stop 0.003019, enregistre pour une entree a 0.003112
+    (-3.0%). Applique a un rachat a 0.003007 il donnait +0.4%, c'est-a-dire un
+    stop AU-DESSUS du prix d'entree, donc une vente immediate. D'ou la cascade
+    d'octobre : "Stop ATR -1.4% <= -0.8%", "Stop ATR 0.3% <= 2.7%", des sorties
+    a -1% a -3% alors que le plancher ATR est de -4%, suivies de rachats, de
+    nouveaux stops instantanes, et 41 trades perdants sur 56.
+
+    Deux garde-fous :
+      1. apparier le stop a l'entree dont le prix correspond
+      2. refuser tout stop hors de la fourchette ATR [-10%, -4%] du prix reel
+    Si aucun stop valide n'est trouve -> None, l'appelant recalcule via l'ATR.
     """
     try:
         data = _load_json()
-        matching = [
-            e for e in data["entries"]
+        candidats = [
+            e for e in data.get("entries", [])
             if e.get("ticker") == ticker and e.get("stop") is not None
         ]
-        if matching:
-            return float(matching[-1]["stop"])
+        if not candidats:
+            return None
+
+        if prix_entree is None:
+            # Retro-compatibilite : sans prix on ne peut rien verifier.
+            logger.debug(f"get_entry_stop({ticker}) : appele sans prix_entree")
+            return float(candidats[-1]["stop"])
+
+        # 1. Apparier sur le prix d'entree
+        apparie = None
+        for e in reversed(candidats):
+            px = e.get("prix")
+            if px and abs(px - prix_entree) / prix_entree <= APPARIEMENT_PRIX_TOL:
+                apparie = float(e["stop"])
+                break
+        if apparie is None:
+            logger.info(
+                f"[Stop] {ticker} : aucune entree enregistree au prix {prix_entree} "
+                f"— recalcul ATR"
+            )
+            return None
+
+        # 2. Verifier que la distance reste dans la fourchette ATR
+        distance = (apparie - prix_entree) / prix_entree
+        if not (-0.105 <= distance <= -0.035):   # marge sur les bornes -10%/-4%
+            logger.warning(
+                f"[Stop] {ticker} : stop stocke a {distance*100:+.1f}% du prix "
+                f"d'entree, hors fourchette ATR — recalcul"
+            )
+            return None
+
+        return apparie
     except Exception as e:
         logger.debug(f"get_entry_stop({ticker}) : {e}")
     return None
