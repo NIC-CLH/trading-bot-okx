@@ -69,6 +69,19 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # Alerte dediee au DEPASSEMENT DE TEMPS.
+      # Un timeout GitHub met le job en "cancelled", pas en "failure". L'alerte
+      # d'echec l'excluait donc explicitement : entre le 22/10 et le 03/12/2026,
+      # tous les runs du cycle 4h ont ete tues a 20m20s sans qu'aucune
+      # notification ne parte. Le bot est reste a moitie mort six semaines.
+      - name: Notify on timeout
+        if: cancelled()
+        run: |
+          curl -s -X POST "https://api.telegram.org/bot$TELEGRAM_TOKEN/sendMessage"             -d "chat_id=$TELEGRAM_CHAT_ID"             -d "text=⏱️ *Alert Scanner 30min — run interrompu*%0ADepassement de temps ou annulation.%0AVoir : https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"             -d "parse_mode=Markdown"
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+
       # Notification Telegram uniquement si le scanner plante vraiment
       # (pas sur les annulations — if: failure() n'est pas déclenché par cancelled)
       - name: Notify on failure

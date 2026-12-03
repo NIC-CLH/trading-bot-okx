@@ -19,7 +19,13 @@ permissions:
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 20  # Univers plafonné à 55 assets — 20min suffisants
+    # Releve 20 -> 45 le 03/12/2026 : tous les runs depuis le 22/10 etaient
+    # annules a 20m20s, pile au timeout. Budget mesure : 19.2 min (90s de setup,
+    # 52s d univers+OHLCV sur 75 tokens, 45 candidats x 15.8s, 54s d agents LLM,
+    # jusqu a 240s d execution). Le scan avait grossi avec l univers elargi a 80
+    # et passait juste sous la limite, puis l a franchie.
+    # Le cycle est de 4h : 45 min laisse une large marge sans risque de chevauchement.
+    timeout-minutes: 45
 
     steps:
       - name: Checkout code
@@ -50,7 +56,7 @@ jobs:
           PYTHONIOENCODING: utf-8
           # Cycle 4h : plus de marge → on peut attendre pour économiser les frais
           OKX_MAKER_WAIT: "120"
-          OKX_PROCESS_BUDGET: "900"
+          OKX_PROCESS_BUDGET: "2100"   # 35 min, soit 10 min de marge sous le timeout
 
       # Sauvegarder la mémoire d'apprentissage (trade_memory.json) dans le repo.
       # Push avec rebase + retry : si un autre push arrive pendant le run
@@ -73,6 +79,19 @@ jobs:
           git push
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Alerte dediee au DEPASSEMENT DE TEMPS.
+      # Un timeout GitHub met le job en "cancelled", pas en "failure". L'alerte
+      # d'echec l'excluait donc explicitement : entre le 22/10 et le 03/12/2026,
+      # tous les runs du cycle 4h ont ete tues a 20m20s sans qu'aucune
+      # notification ne parte. Le bot est reste a moitie mort six semaines.
+      - name: Notify on timeout
+        if: cancelled()
+        run: |
+          curl -s -X POST "https://api.telegram.org/bot$TELEGRAM_TOKEN/sendMessage"             -d "chat_id=$TELEGRAM_CHAT_ID"             -d "text=⏱️ *Bot OKX cycle 4h — run interrompu*%0ADepassement de temps ou annulation.%0AVoir : https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"             -d "parse_mode=Markdown"
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
 
       # Alerte Telegram si le bot plante complètement
       # Note : !cancelled() exclut les annulations par concurrence (double dispatch cron-job.org)
