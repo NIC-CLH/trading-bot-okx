@@ -911,6 +911,23 @@ def emergency_stop_check() -> list[str]:
 # Dual entry path — entrées scalp depuis pending_signals (30min)
 # ─────────────────────────────────────────────────────────────────────────────
 
+# DESACTIVE le 03/12/2026.
+#
+# Ce chemin n a jamais ete valide par un backtest : ses parametres (TP +5%,
+# stop -3%) ne correspondent a rien de teste. Le backtest qui a valide la
+# strategie utilise un stop ATR borne -4%/-10% et un TP a +12%/+20%.
+#
+# Mesure sur octobre, 41 trades apparies a la distance de leur stop :
+#   stop plus pres que -4% : 24 trades, 16.7% de reussite, EV -2.72%
+#   stop a -4% et au-dela  : 17 trades, 41.2% de reussite, EV -1.08%
+# Un stop a -3% sur des tokens qui bougent de 5 a 8% par jour se declenche
+# sur une respiration, pas sur un retournement.
+#
+# Remettre a True seulement apres l avoir valide en backtest, avec des
+# parametres coherents (stop ATR, et un TP qui garde un rapport gain/risque
+# superieur a 1.5).
+SCALP_ACTIF           = False
+
 SCALP_PRICE_TOLERANCE = 0.02   # ±2% du prix de référence
 SCALP_TP_PCT          = 5.0    # Take profit scalp
 SCALP_STOP_PCT        = -3.0   # Stop loss scalp fixe
@@ -928,6 +945,10 @@ def entry_scan_scalp() -> list:
 
     Retourne la liste des tickers entrés.
     """
+    if not SCALP_ACTIF:
+        logger.debug("[Scalp] chemin desactive (cf. SCALP_ACTIF)")
+        return []
+
     entered = []
     try:
         import ruflo_memory as rm

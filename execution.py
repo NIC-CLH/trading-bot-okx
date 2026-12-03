@@ -117,16 +117,25 @@ def execute_signal(signal: dict, portfolio_value: float) -> bool:
         logger.debug(f"{ticker} : fondamentaux négatifs (score_news={score_news:+.2f}) — ordre bloqué")
         return False
 
-    # ── Forcer le stop à max -4% du prix d'entrée ────────────────────────────
-    # Les signaux techniques peuvent produire des stops très larges (ATR-based).
-    # On plafonne à -4% pour rester cohérent avec la stratégie rotation rapide.
-    MAX_STOP_DISTANCE_PCT = 0.04
-    if score > 0:  # achat — stop en dessous
-        min_stop = prix * (1 - MAX_STOP_DISTANCE_PCT)
-        stop = max(stop, min_stop)   # on garde le stop le plus haut (le moins risqué)
-    else:          # vente short — stop au dessus
-        max_stop = prix * (1 + MAX_STOP_DISTANCE_PCT)
-        stop = min(stop, max_stop)
+    # ── Borner le stop dans la fourchette ATR validee ───────────────────────
+    # Avant le 03/12/2026, ce bloc plafonnait la DISTANCE a 4% : un stop ATR
+    # legitime a -10% etait ramene a -4%. Or ces tokens bougent de 5 a 8% par
+    # jour, donc un stop a -3/-4% se declenche sur une respiration normale.
+    #
+    # Mesure sur octobre, 41 trades apparies a leur stop :
+    #   stop plus pres que -4% : 24 trades, 16.7% de reussite, EV -2.72%
+    #   stop a -4% et au-dela  : 17 trades, 41.2% de reussite, EV -1.08%
+    #
+    # Le backtest qui a valide la strategie utilisait l ATR borne -4%/-10%.
+    # On s y aligne : plancher a -4% (jamais plus serre), plafond a -10%.
+    STOP_MIN_PCT = 0.04   # jamais plus serre
+    STOP_MAX_PCT = 0.10   # jamais plus large
+    if score > 0:  # achat : stop sous le prix
+        stop = min(stop, prix * (1 - STOP_MIN_PCT))   # au moins -4%
+        stop = max(stop, prix * (1 - STOP_MAX_PCT))   # au plus  -10%
+    else:          # short : stop au-dessus
+        stop = max(stop, prix * (1 + STOP_MIN_PCT))
+        stop = min(stop, prix * (1 + STOP_MAX_PCT))
 
     # Recalculer le target pour maintenir R/R >= 1.5
     risque = abs(prix - stop)
