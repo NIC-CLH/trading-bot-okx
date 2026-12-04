@@ -32,7 +32,23 @@ jobs:
       - name: Install dependencies
         run: pip install -q -r requirements.txt
 
+      # ── BOT ARRETE LE 04/12/2026 ───────────────────────────────────────────
+      # Motif : la mesure du 03/12/2026 (147 702 observations, 240 paires OKX,
+      # 2018-2026) ne trouve aucun avantage statistique au signal. Sur les 24
+      # cellules testant le seuil d'achat (score >= 2.0), aucune n'a un
+      # intervalle de confiance positif ; trois sont negatives. Voir
+      # rapports/edge_1D.json et scripts/mesurer_edge.py.
+      #
+      # Le job tourne encore et se termine normalement (pas de mail d'erreur),
+      # mais ne scanne plus et ne passe plus aucun ordre.
+      # POUR REACTIVER : retirer la ligne `if: false` ci-dessous.
+      - name: Bot arrete (aucun edge mesure)
+        run: |
+          echo "Bot arrete le 04/12/2026 : aucun avantage statistique mesure."
+          echo "Voir rapports/edge_1D.json"
+
       - name: Run alert scanner
+        if: false
         run: python alert_scanner.py
         env:
           OKX_API_KEY: ${{ secrets.OKX_API_KEY }}

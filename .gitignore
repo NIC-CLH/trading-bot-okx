@@ -25,3 +25,7 @@ place_orders.py
 # OS
 .DS_Store
 Thumbs.db
+
+# Donnees historiques telechargees (23 Mo, regenerables)
+data/ohlcv/
+data/observations_*.parquet
